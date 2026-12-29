@@ -56,10 +56,10 @@ flowchart LR
 
 - `Apartment`: căn hộ, ví dụ số căn `A101`. ID UUID khác số căn hiển thị.
 - `Role`: nhóm quyền như `ADMIN`, `HOMEOWNER`.
-- `UserAccount`: tài khoản có một role; schema đã bổ sung `passwordHash` nullable và trạng thái `ACTIVE`/`LOCKED`. Chưa có luồng cấp mật khẩu hoặc đăng nhập; hash null phải bị từ chối khi triển khai login.
+- `UserAccount`: tài khoản có một role; schema có `passwordHash` nullable và trạng thái `ACTIVE`/`LOCKED`. Đã có script cấp mật khẩu demo; phần đăng nhập đang được xây dựng. Hash null phải bị từ chối khi triển khai login.
 - `OwnershipAssignment`: một lần gán căn hộ cho chủ nhà; lưu thời điểm bắt đầu/kết thúc và admin thực hiện.
 
-`src/security/password.ts` tạo encoded hash bằng Argon2id và kiểm tra mật khẩu bằng thư viện `argon2`; `src/scripts/password-check.ts` kiểm tra độc lập với database. Hash là chuỗi có đủ thông tin thuật toán/cấu hình/salt; cột `passwordHash` lưu chuỗi đó. Cấp mật khẩu demo là bài đang làm, xem checkpoint trước khi chạy script ghi dữ liệu.
+`src/security/password.ts` tạo encoded hash bằng Argon2id và kiểm tra mật khẩu bằng thư viện `argon2`; `src/scripts/password-check.ts` kiểm tra độc lập với database. Hash là chuỗi có đủ thông tin thuật toán/cấu hình/salt; cột `passwordHash` lưu chuỗi đó. `src/scripts/demo-password-setup.ts` đọc ba biến DEMO_*_PASSWORD từ môi trường và chỉ cấp hash cho ba tài khoản demo còn passwordHash null; chạy lại sẽ bỏ qua tài khoản đã có hash. Script này không đặt lại mật khẩu và không đổi role/status.
 
 Một chủ nhà có thể quản lý nhiều căn. Một căn có nhiều lần gán trong lịch sử, nhưng tối đa một lần gán chưa kết thúc. Partial unique index bảo vệ điều kiện sau; nó không tự kiểm tra mọi khoảng thời gian lịch sử hay role của người nhận.
 
@@ -136,6 +136,7 @@ Nếu vừa clone và chưa có generated client, chạy `npx prisma generate` t
 | `node dist/scripts/account-seed.js` / `apartment-seed.js` | Có thể ghi dữ liệu mẫu |
 | `node dist/scripts/ownership-seed.js` | Có thể tạo lần gán chủ ban đầu; báo lỗi nếu căn đã thuộc chủ khác |
 | `node dist/scripts/ownership-transfer.js` | Có thể commit chuyển `A101` sang `homeowner_b` |
+| `node dist/scripts/demo-password-setup.js` | Ghi hash cho tài khoản demo còn hash null; không ghi đè hash đã có |
 | `npx prisma migrate dev` | Thay đổi cấu trúc database theo migration |
 
 Để nhớ lại project, dùng lệnh kiểm tra kiểu và script đọc. Chạy seed không phải cách khôi phục trí nhớ hoặc tự đưa dữ liệu về trạng thái ban đầu.

@@ -1,42 +1,44 @@
 # Điểm dừng hiện tại
 
-Cập nhật: 01/11/2026. Đã review module mật khẩu, chạy typecheck/build và thực thi năm assertions Argon2 thật; chỉ cập nhật tài liệu, không ghi hoặc truy vấn database.
+Cập nhật: 11/11/2026. Đã review script cấp mật khẩu demo; typecheck/build và 12 kiểm tra giả lập đạt. Không đọc .env, không truy vấn hoặc ghi database thật trong lượt review.
 
 ## Mở lại thì đọc gì?
 
 1. File này để biết việc tiếp theo.
 2. [README](../README.md) để nhớ mô hình và luồng.
-3. [Error middleware](../src/middleware/error.middleware.ts), [app](../src/app.ts), [schema](../prisma/schema.prisma).
+3. [Script cấp mật khẩu](../src/scripts/demo-password-setup.ts), [module mật khẩu](../src/security/password.ts), [schema](../prisma/schema.prisma).
 
-## Phần vừa kiểm tra
+## Mốc vừa review: cấp mật khẩu demo
 
-- `src/security/password.ts` dùng argon2 0.45.1, Argon2id, memoryCost 19 * 1024 KiB, timeCost 2, parallelism 1; hashPassword trả chuỗi encoded hash; verifyPassword gọi đúng thứ tự argon2.verify(storedHash, password).
-- Không trim mật khẩu, không nuốt lỗi bằng catch trả false; module không phụ thuộc Express/Prisma.
-- `npx tsc --noEmit`, `npx tsc` và `node dist/scripts/password-check.js` đều exit 0. Đã chạy thực tế năm assertions: hai hash khác nhau, cùng mật khẩu khớp cả hai, sai mật khẩu false, thêm khoảng trắng false.
-- account-auth-check đã đổi key boolean thành hasPassword; không in hash. Schema/migration auth đã được review ở lượt trước; người học báo đã áp dụng trên DB. Agent chưa tự xác minh DB trong lượt này.
+- Script đọc đủ ba biến môi trường trước khi truy vấn database; chỉ tìm ba username cố định admin_a, homeowner_a, homeowner_b.
+- Hash đã có thì bỏ qua; hash null mới băm và updateMany với where id/passwordHash:null. Data chỉ có passwordHash, giữ role/status và các quan hệ.
+- Không ghi mật khẩu/hash vào log; xử lý từng tài khoản độc lập và có thể chạy tiếp sau khi lỗi giữa chừng. Cuối main luôn disconnect; thất bại đặt exit code 1.
+- Gợi ý nhỏ: nhánh DemoPasswordSetupError ở catch dùng console.log; nên dùng console.error cho thông báo thất bại. Chưa sửa thay người học; không ảnh hưởng việc tránh ghi đè.
+- `npx tsc --noEmit` và `npx tsc` đều đạt.
+- 12 kiểm tra giả lập trên script build thực tế đạt: cấp lần đầu, chạy lại, trạng thái có/không hash trộn lẫn, thiếu/rỗng biến cuối trước mọi query, thiếu tài khoản, hash bị tiến trình khác cấp, tài khoản bị xóa, lỗi hash/read/update không lộ chi tiết, tiếp tục sau lỗi giữa chừng. Luôn kiểm tra disconnect.
+- Người học báo đã chạy trên DB demo lần đầu và chạy lại đúng kết quả; agent chưa xác minh DB thật.
 
-## Bài mới: cấp mật khẩu cho tài khoản demo
+## Bài mới: xác thực thông tin đăng nhập trong service
 
-- Người học tự thêm DEMO_ADMIN_PASSWORD, DEMO_HOMEOWNER_A_PASSWORD, DEMO_HOMEOWNER_B_PASSWORD vào .env local; không ghi giá trị mật khẩu vào code/tài liệu/Git.
-- Tạo `src/scripts/demo-password-setup.ts`, dùng prisma và hashPassword; không sửa account-seed để mỗi lần seed lại tự reset mật khẩu.
-- Đọc và kiểm tra đủ ba biến trước khi bắt đầu ghi. Mật khẩu được giữ nguyên, không trim.
-- Với từng username cố định admin_a/homeowner_a/homeowner_b: findUnique select id/passwordHash; thiếu tài khoản thì báo lỗi; hash khác null thì bỏ qua; hash null thì tạo hash rồi updateMany với where id/passwordHash:null, data chỉ passwordHash.
-- Kiểm tra count: 1 là đã cấp; 0 là tài khoản đã thay đổi trước lúc ghi, bỏ qua; không ghi đè. Giữ nguyên status/role và các quan hệ.
-- Log username và kết quả thao tác, không log mật khẩu/hash. DemoPasswordSetupError dành cho thông báo cấu hình/tài khoản do script kiểm soát; lỗi ngoài dự kiến chỉ log tên loại, tránh dump query có chứa hash.
-- Các tài khoản được xử lý độc lập, không phải một transaction chung. Nếu dừng giữa chừng, chạy lại chỉ tiếp tục các tài khoản còn hash null.
-- Người học chạy typecheck/build, chạy script setup trên DB phát triển, chạy account-auth-check rồi chạy lại setup để xác nhận bỏ qua các tài khoản đã có hash. hasPassword true chỉ xác nhận có giá trị; chưa chứng minh login hoặc mật khẩu người nhập khớp.
+Người học tự viết, agent chưa tạo các file dưới đây:
 
-Script setup chưa được agent tạo hoặc chạy. Sau khi người học hoàn thành: review và kiểm chứng tính không ghi đè, rồi triển khai đăng nhập và lưu phiên.
+1. `src/errors/auth.error.ts`: AuthError có code INVALID_CREDENTIALS, message chung Invalid username or password.
+2. `src/services/auth.service.ts`: export AuthenticateAccountInput và AuthenticatedAccount; authenticateAccount(input) trả id/username/displayName/role string. Tìm theo username và select đúng các trường, kiểm tra password bằng verifyPassword và chỉ nhận status ACTIVE. Giữ nguyên password.
+3. Tạo dummy hash một lần bằng top-level await trong service để nhánh không có tài khoản/hash vẫn thực hiện verify. Các trường hợp không có tài khoản, hash null, sai mật khẩu hoặc locked cùng ném AuthError. Giảm khác biệt thời gian lớn và không tiết lộ trạng thái tài khoản qua thông báo.
+4. Không catch lỗi Prisma/Argon2 thành INVALID_CREDENTIALS; lỗi kỹ thuật truyền nguyên ra ngoài. Không trả passwordHash, password hoặc object account đầy đủ.
+5. `src/scripts/auth-check.ts`: dùng DEMO_ADMIN_PASSWORD từ .env local; xác nhận admin hợp lệ trả thông tin an toàn, sai mật khẩu và username không tồn tại đều ném AuthError. Chỉ đọc database, không tạo phiên hoặc đổi trạng thái tài khoản.
+
+Bài này hoàn thiện xác thực credential ở service. Sau khi review sẽ triển khai lưu phiên/expiry/revoke rồi nối login HTTP với validation và error mapping. Hiện chưa có HTTP login, session model hoặc token đăng nhập.
 
 ## Ngữ cảnh cần giữ
 
-- Chuyển chủ vẫn chỉ gọi qua script; model tài khoản chưa là hệ thống đăng nhập hoàn chỉnh. Service không lấy danh tính đáng tin cậy từ request body.
-- Lỗi nghiệp vụ service đã được review trước đó với 19 kiểm tra transaction giả lập; chưa kiểm chứng lại rollback/cạnh tranh thật trong lượt này.
-- Snapshot database kiểm tra gần nhất ngày 28/10: A có A102; B có A101 và B201. Không coi đây là dữ liệu vừa truy vấn hôm nay.
+- Chuyển chủ vẫn chỉ được gọi từ script. Danh tính gọi service qua HTTP sau này phải đến từ phiên đã xác thực.
+- UserAccount có passwordHash nullable và status ACTIVE/LOCKED; hash null phải bị từ chối đăng nhập.
+- Argon2id dùng memoryCost 19 * 1024 KiB, timeCost 2, parallelism 1; năm assertions module mật khẩu đã được chạy đạt ngày 01/11.
+- Snapshot DB kiểm tra bởi agent gần nhất ngày 28/10: A có A102; B có A101 và B201. Không coi đây là dữ liệu mới truy vấn.
 
 ## Git
 
-Nhánh hiện tại main, đích đã cho phép origin/main. Kiểm tra filesystem hôm nay vẫn xác nhận .git chỉ đọc; không thể stage/commit trong sandbox này. Lần kiểm tra remote trước thất bại vì không phân giải được github.com; chưa xác minh quyền ghi tài khoản GitHub. Chưa có commit/push cho các mốc đang nằm trong working tree; không gom các thay đổi khác, node_modules, dist, .env hoặc generated client. Không nâng quyền để vượt giới hạn.
 
 ## Ghi cuối buổi (3–5 phút)
 
