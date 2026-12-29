@@ -1,65 +1,69 @@
-# Database thực hành: dữ liệu quan hệ
+# Database Lab: Relational Data
 
-Đây là database học quan hệ và transaction với mô hình shop sáu bảng.
-Database này dùng riêng với bài thực hành; API sản phẩm sử dụng database
-`mini_shop` và schema trong `db/01-schema.sql`.
+This lab uses a six-table shop model to practice relationships and
+transactions. It uses a dedicated database. The product API uses
+`mini_shop` and the schema in `db/01-schema.sql`.
 
-Thiết lập local trên Ubuntu đã chạy thành công ngày 2026-10-16 với role
-`devuser`: schema, dữ liệu mẫu và truy vấn đọc đã hoạt động. Chạy lại lệnh
-setup đã giữ nguyên số dòng hiện có.
+The local Ubuntu setup was verified on 2026-10-16 using `devuser`. The
+schema, sample data, and read queries all worked. Running setup again
+preserved the existing row counts.
 
-## Môi trường riêng
+## Dedicated Environment
 
-- Dùng server PostgreSQL local dành cho việc học.
-- Tạo database mới tên chính xác `mini_shop_relations_lab`, UTF-8.
-- Role kết nối là `devuser`; role này cần sở hữu database hoặc có quyền tạo bảng.
-- API tiếp tục dùng `mini_shop`; lệnh lab tự chọn `mini_shop_relations_lab`.
-- Lệnh setup chỉ khởi tạo database rỗng, giữ dữ liệu đã có và dừng nếu gặp
-  schema tạo dở. Không dùng lệnh setup để ghi đè hay reset database.
-- Không đưa mật khẩu vào SQL, file thực hành hoặc chat.
+- Use a local PostgreSQL server for this lab.
+- Create a UTF-8 database named exactly `mini_shop_relations_lab`.
+- Connect as `devuser`. This role must own the database or have permission to create tables.
+- The API continues to use `mini_shop`. The lab commands select `mini_shop_relations_lab` automatically.
+- The setup command initializes an empty database, preserves existing data,
+  and stops if it finds a partially initialized schema. It is unsuitable
+  for overwriting or resetting the database.
+- Keep passwords out of SQL, lab files, and chat.
 
-Trong công cụ SQL, kết nối đến database quản trị `postgres` trên server local.
-Xác nhận địa chỉ/cổng server đúng server thực hành, rồi tự chạy riêng lệnh:
+In your SQL client, connect to the `postgres` administration database on the
+local server. Confirm that the host and port belong to the lab server, then
+run this statement on its own:
 
 ```sql
 CREATE DATABASE mini_shop_relations_lab
     OWNER devuser TEMPLATE template0 ENCODING 'UTF8';
 ```
 
-Role cần có quyền CREATEDB hoặc là superuser. CREATE DATABASE không chạy
-trong BEGIN/COMMIT. Sau đó mở một kết nối mới đến `mini_shop_relations_lab`.
+The role executing CREATE DATABASE requires CREATEDB privileges or
+superuser access. Run CREATE DATABASE outside a BEGIN/COMMIT transaction.
+Then open a new connection to `mini_shop_relations_lab`.
 
-## Thứ tự chạy
+## Setup Order
 
-Trên Ubuntu/Linux, mở Terminal tại thư mục `JavaScript/mini-shop-api`.
-Sau khi role và database đã được tạo, cách tiện nhất là:
+On Ubuntu or Linux, open a terminal in `JavaScript/mini-shop-api`. Once the
+role and database exist, run:
 
 ```bash
 npm run db:lab:setup
 npm run db:lab:read
 ```
 
-Lệnh setup dùng cấu hình kết nối local từ `.env` và chọn database lab.
-Nếu schema và dữ liệu đã có, setup giữ nguyên dữ liệu. Schema tạo dở cần
-được kiểm tra trước khi chạy tiếp; script sẽ dừng thay vì tự thay đổi nó.
-Hai lệnh npm trên có thể chạy lại. Lệnh read chỉ đọc dữ liệu để đối chiếu
-kết quả.
+The setup command uses the local connection settings from `.env` and
+selects the lab database. It preserves any existing schema and data.
+Inspect any partially initialized schema before continuing. The script
+stops to let you resolve it. You can rerun both commands. The read command
+only queries data for verification.
 
-Các bước `psql` dưới đây dành cho lần khởi tạo thủ công khi database chưa có
-bảng. Nếu đã chạy `npm run db:lab:setup`, dùng `npm run db:lab:read` để xem lại
-dữ liệu; không chạy lại file schema hoặc seed.
+Use the following `psql` steps for the first manual setup of an empty
+database. If you already ran `npm run db:lab:setup`, use
+`npm run db:lab:read` to inspect the data and skip the schema and seed files.
 
-1. Kiểm tra `SELECT current_database();` trả `mini_shop_relations_lab`.
-2. Chạy nguyên `01-schema.sql` để tạo sáu bảng và các ràng buộc.
-3. Chạy nguyên `02-seed.sql` để thêm dữ liệu hoàn toàn giả định.
-4. Chạy nguyên `03-read.sql` để đọc số dòng, chi tiết đơn và tổng tiền.
+1. Verify that `SELECT current_database();` returns `mini_shop_relations_lab`.
+2. Run the entire `01-schema.sql` file to create the six tables and their constraints.
+3. Run the entire `02-seed.sql` file to insert fictional data.
+4. Run the entire `03-read.sql` file to inspect row counts, order details, and totals.
 
-Trong pgAdmin: chọn database mới, mở Query Tool, mở từng file SQL và chạy toàn
-bộ file theo thứ tự. Chọn đúng database trước mỗi lần mở Query Tool. Nếu file
-báo lỗi, dừng; nếu session còn transaction lỗi, chạy ROLLBACK trước khi sửa.
+In pgAdmin, select the new database, open Query Tool, and run each complete
+SQL file in order. Confirm the selected database each time you open Query
+Tool. If a file produces an error, stop. If the session still has a failed
+transaction, run ROLLBACK before making corrections.
 
-Với `psql` trên Ubuntu/Linux, dùng các lệnh sau tại thư mục API.
-Nhập mật khẩu tại prompt của `psql`:
+With `psql` on Ubuntu or Linux, run these commands from the API directory.
+Enter the password at the `psql` prompt:
 
 ```bash
 psql -X -h 127.0.0.1 -U devuser -W -d mini_shop_relations_lab -v ON_ERROR_STOP=1 -c 'SELECT current_database();'
@@ -68,56 +72,63 @@ psql -X -h 127.0.0.1 -U devuser -W -d mini_shop_relations_lab -v ON_ERROR_STOP=1
 psql -X -h 127.0.0.1 -U devuser -W -d mini_shop_relations_lab -v ON_ERROR_STOP=1 -f practice/relations-lab/03-read.sql
 ```
 
-Chỉ khi lệnh schema thành công, chạy lại lệnh `-f` với `02-seed.sql`, rồi
-`03-read.sql`. Chưa có database thì tạo bằng công cụ quản trị hoặc mở psql với
-`-d postgres` và tự chạy lệnh CREATE DATABASE ở trên. Không dùng `-1`:
-các file đã tự bao BEGIN/COMMIT. `-X` bỏ startup script của psql;
-`ON_ERROR_STOP=1` dừng file ngay khi gặp lỗi.
+Run the `-f` command for `02-seed.sql` only after the schema command succeeds,
+then run `03-read.sql`. If the database does not yet exist, create it through
+your administration tool or connect with psql using `-d postgres` and run
+the CREATE DATABASE statement above. Leave `-1` unset because the files already
+contain their own BEGIN/COMMIT blocks. The `-X` flag skips startup scripts,
+and `ON_ERROR_STOP=1` stops processing on the first error.
 
-## Điều cần đọc trong schema
+## What to Look for in the Schema
 
-Bài tiếp theo là [thực hành transaction từng bước](transaction-workshop.md).
-Code mẫu `transaction-demo.mjs` chạy bằng:
+Continue with the [step-by-step transaction workshop](transaction-workshop.md).
+Run the `transaction-demo.mjs` example using:
 
 ```bash
 npm run db:lab:transaction -- commit
 npm run db:lab:transaction -- rollback
 ```
 
-Mỗi lượt COMMIT lưu thêm một đơn có hai dòng hàng. Lượt ROLLBACK cố ý gây
-lỗi quantity=0 ở dòng hàng thứ hai và hủy cả đơn/dòng đầu của lượt đó.
+Each COMMIT run saves a new order with two line items. The ROLLBACK run
+intentionally triggers a quantity=0 error on the second line item and rolls
+back both the new order and its first line item.
 
-- IDENTITY sinh ID; PRIMARY KEY bảo đảm ID duy nhất và không NULL.
-- NOT NULL chặn giá trị NULL; CHECK kiểm tra giá trị.
-- FK bảo đảm liên kết hợp lệ; ON DELETE RESTRICT chặn xóa dòng đang được tham chiếu.
-- UNIQUE (order_id, product_id) giới hạn một sản phẩm một dòng trong mỗi đơn.
-- Giá là INTEGER theo đơn vị VND nguyên đồng, cùng quy ước với schema API
-  trong `db/01-schema.sql`.
-- Email khách có thể NULL và không mặc định duy nhất. Bài này quản lý khách,
-  chưa quy định tài khoản đăng nhập.
-- Kiểm tra chuỗi bằng btrim chặn chuỗi rỗng/chỉ dấu cách; chưa xử lý mọi dạng
-  khoảng trắng hoặc chuẩn hóa email, tên danh mục.
+- IDENTITY generates IDs. PRIMARY KEY makes them unique and non-NULL.
+- NOT NULL prevents NULL values. CHECK validates allowed values.
+- A FOREIGN KEY keeps references valid. ON DELETE RESTRICT prevents the deletion of rows still referenced.
+- UNIQUE (order_id, product_id) limits each product to one line item per order.
+- Prices use INTEGER values in whole Vietnamese đồng (VND), consistent with
+  the API schema in `db/01-schema.sql`.
+- A customer's email may be NULL and has no uniqueness requirement by
+  default. The lab models customers. Login accounts are outside its scope.
+- The btrim check rejects empty strings and strings made up only of spaces.
+  It does not handle every whitespace character or normalize email addresses
+  and category names.
 
-`orders` giữ thông tin giao hàng lúc mua; `order_items` giữ tên và giá lúc mua.
-Khi ứng dụng chọn địa chỉ giao, phải kiểm tra địa chỉ thuộc khách đặt đơn.
-FK không bảo đảm một đơn có ít nhất một dòng; luồng tạo đơn sẽ xử lý sau.
+The `orders` table stores delivery details at purchase time. The
+`order_items` table stores product names and prices at purchase time.
+When selecting a delivery address, the application must check that the
+address belongs to the customer who placed the order. A foreign key does
+not require an order to contain at least one item. The order creation flow
+will enforce that rule.
 
-## Đối chiếu kết quả
+## Verify the Results
 
-Ngay sau lần seed đầu, số dòng kỳ vọng: customers 2; customer_addresses 2; categories 2;
-products 2; orders 2; order_items 3.
+After the initial seed, expect 2 customers, 2 customer_addresses, 2
+categories, 2 products, 2 orders, and 3 order_items.
 
-Khách mẫu A: 3 áo giá mua 100000 + 1 mũ giá mua 50000 = 350000 VND.
-Khách mẫu B: 2 áo giá mua 100000 = 200000 VND.
-Giá bán hiện tại của áo là 120000, khác giá mua 100000.
-Không giả định các ID là 1, 2 hoặc 101: xem ID thực tế ở kết quả SELECT.
+Sample customer A: 3 shirts at 100000 plus 1 hat at 50000, totaling 350000 VND.
+Sample customer B: 2 shirts at 100000, totaling 200000 VND.
+The shirt's current sale price is 120000, while its purchase price was 100000.
+Use the IDs in the SELECT output instead of assuming they are 1, 2, or 101.
 
-Các file chỉ chạy trên database mới. Schema cố ý không có IF NOT EXISTS và
-seed từ chối chạy khi có dữ liệu. Mỗi file có kiểm tra tên database bên trong
-transaction; chạy nhầm sẽ phát sinh lỗi trước khi thay đổi bảng/dữ liệu.
-Luôn chạy nguyên file để giữ kiểm tra này.
+Run the setup files only on a fresh database. The schema intentionally
+omits IF NOT EXISTS, and the seed script stops if data already exists.
+Each file checks the database name within its transaction and fails before
+changing tables or data if you connect to the wrong database. Run each file
+in full to retain this check.
 
-## Nguồn PostgreSQL
+## PostgreSQL References
 
 - [CREATE DATABASE](https://www.postgresql.org/docs/18/sql-createdatabase.html)
 - [Identity columns](https://www.postgresql.org/docs/18/ddl-identity-columns.html)

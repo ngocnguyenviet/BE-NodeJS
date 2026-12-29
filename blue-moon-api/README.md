@@ -1,16 +1,27 @@
-# Blue Moon — bắt đầu đọc project từ đây
+# Blue Moon API: Project Guide
 
-Đọc [điểm dừng hiện tại](docs/CURRENT_STATE.md) trước khi tiếp tục làm việc. Tài liệu này giải thích cấu trúc và luồng; điểm dừng cho biết việc đang làm dở.
+Read the [current project status](docs/CURRENT_STATE.md) before resuming
+work. This guide explains the structure and workflows. The status document
+records the work currently in progress.
 
-## Project hiện làm gì?
+## What the Project Does Today
 
-Đây là phần backend Blue Moon đang được xây từng bước bằng TypeScript, PostgreSQL và Prisma 7.10.1. Phần đã có: căn hộ, role, tài khoản ở mức thông tin cơ bản, lịch sử gán chủ, đọc căn hộ theo chủ hiện tại và service chuyển chủ bằng transaction.
+Blue Moon is a backend built incrementally with TypeScript, PostgreSQL, and
+Prisma 7.10.1. It currently supports apartments, roles, basic account
+details, ownership assignment history, apartment queries by current owner,
+and an ownership transfer service that runs in a transaction.
 
-Project đã có **Express server** với `GET /health` và JSON 404 cho đường dẫn chưa đăng ký. Nghiệp vụ chuyển chủ vẫn được gọi bằng script; chưa nối vào HTTP và chưa có đăng nhập bằng database. `package.json` chưa có lệnh `npm start`; trường `main: index.js` do npm tạo không phải entry thực tế đang dùng.
+The **Express server** provides `GET /health` and returns a JSON 404 for
+unregistered paths. Ownership transfers still run from a script. HTTP
+endpoints for transfers and database-backed login are pending.
+`package.json` has no `npm start` script. The npm-generated field
+`main: index.js` does not point to the entry point in use.
 
-Lab Express/session/role trước đó nằm riêng tại [mini-shop auth-lab](../JavaScript/mini-shop-api/practice/auth-lab/). Dùng lab để tham khảo; không mặc định code và dữ liệu của hai project đã nối với nhau.
+The earlier exercise on Express, sessions, and roles is in the separate
+[Mini Shop authentication lab](../JavaScript/mini-shop-api/practice/auth-lab/).
+Use it as a reference. The two projects have separate codebases and data.
 
-## Bản đồ file
+## File Map
 
 ```text
 blue-moon-api/
@@ -36,15 +47,27 @@ blue-moon-api/
 └── docs/CURRENT_STATE.md         # Current task and next action
 ```
 
-`node_modules` là dependency. `src/generated` là code Prisma sinh. `dist` là code TypeScript build ra. Khi tìm hiểu nghiệp vụ, bắt đầu ở `src/scripts`, `src/services` và `prisma/schema.prisma`.
+`node_modules` contains dependencies. Prisma generates `src/generated`, and
+the TypeScript build generates `dist`. To understand the business logic,
+start with `src/scripts`, `src/services`, and `prisma/schema.prisma`.
 
-## Luồng HTTP hiện tại
+## Current HTTP Flow
 
-`server.ts` khởi động listener → `app.ts` lắp `healthRouter` → `GET /health` gọi `getHealth` → trả 200 với `{ "status": "ok", "service": "blue-moon-api" }`. Nếu không có route xử lý, middleware cuối app trả JSON 404 với mã `ROUTE_NOT_FOUND`. Health chưa truy vấn database.
+`server.ts` starts the listener. `app.ts` installs `healthRouter`, so
+`GET /health` calls `getHealth` and returns status 200 with
+`{ "status": "ok", "service": "blue-moon-api" }`. The final fallback
+middleware returns a JSON 404 with the code `ROUTE_NOT_FOUND` if there is
+no matching route. The health endpoint does not query the database.
 
-Khi handler ném lỗi, Express chuyển đến `errorHandler` đăng ký sau fallback 404. Middleware ánh xạ `OwnershipError` thành status theo mã và JSON `{ error: { code, message } }`; lỗi ngoài dự kiến được log ở server và trả 500 với thông báo chung. Nếu response đã bắt đầu gửi, middleware gọi `next(error)`. Hai route `/_debug/...` dùng trong bài thực hành đã được xóa.
+When a handler throws, Express passes the error to `errorHandler`, which
+is registered after the 404 fallback. The middleware maps `OwnershipError`
+codes to HTTP status codes and returns JSON in the form
+`{ error: { code, message } }`. Unexpected errors are logged on the server
+and return status 500 with a generic message. If the response has already
+started, the middleware calls `next(error)`. The two `/_debug/...` routes
+from the exercise have been removed.
 
-## Dữ liệu liên hệ thế nào?
+## Data Model
 
 ```mermaid
 flowchart LR
@@ -54,18 +77,30 @@ flowchart LR
     A[Apartment] -->|1:N| O
 ```
 
-- `Apartment`: căn hộ, ví dụ số căn `A101`. ID UUID khác số căn hiển thị.
-- `Role`: nhóm quyền như `ADMIN`, `HOMEOWNER`.
-- `UserAccount`: tài khoản có một role; schema có `passwordHash` nullable và trạng thái `ACTIVE`/`LOCKED`. Đã có script cấp mật khẩu demo; phần đăng nhập đang được xây dựng. Hash null phải bị từ chối khi triển khai login.
-- `OwnershipAssignment`: một lần gán căn hộ cho chủ nhà; lưu thời điểm bắt đầu/kết thúc và admin thực hiện.
+- `Apartment` represents an apartment, such as `A101`. The UUID is separate from the displayed unit number.
+- `Role` represents a permission group such as `ADMIN` or `HOMEOWNER`.
+- `UserAccount` has one role, a nullable `passwordHash`, and an `ACTIVE` or `LOCKED` status. A script sets passwords for demo accounts, and login is still in development. When implementing login, reject accounts whose hash is null.
+- `OwnershipAssignment` records one assignment of an apartment to an owner, including its start time, end time, and the administrator who made it.
 
-`src/security/password.ts` tạo encoded hash bằng Argon2id và kiểm tra mật khẩu bằng thư viện `argon2`; `src/scripts/password-check.ts` kiểm tra độc lập với database. Hash là chuỗi có đủ thông tin thuật toán/cấu hình/salt; cột `passwordHash` lưu chuỗi đó. `src/scripts/demo-password-setup.ts` đọc ba biến DEMO_*_PASSWORD từ môi trường và chỉ cấp hash cho ba tài khoản demo còn passwordHash null; chạy lại sẽ bỏ qua tài khoản đã có hash. Script này không đặt lại mật khẩu và không đổi role/status.
+`src/security/password.ts` uses the `argon2` library to create encoded
+Argon2id hashes and verify passwords. `src/scripts/password-check.ts` tests
+this independently of the database. The encoded hash contains the
+algorithm, settings, and salt, and is stored in `passwordHash`.
+`src/scripts/demo-password-setup.ts` reads three DEMO_*_PASSWORD environment
+variables and sets hashes only for the three demo accounts whose
+passwordHash is null. Rerunning the script skips accounts that already have
+a hash. The script leaves existing passwords, roles, and account statuses
+intact.
 
-Một chủ nhà có thể quản lý nhiều căn. Một căn có nhiều lần gán trong lịch sử, nhưng tối đa một lần gán chưa kết thúc. Partial unique index bảo vệ điều kiện sau; nó không tự kiểm tra mọi khoảng thời gian lịch sử hay role của người nhận.
+An owner can manage several apartments. An apartment can have several
+historical assignments and at most one open assignment. A partial unique
+index enforces the open-assignment rule. Checks for historical periods and
+recipient roles are separate.
 
-## Theo dõi một luồng cụ thể: chuyển chủ
+## Trace an Ownership Transfer
 
-Mở [script chuyển chủ](src/scripts/ownership-transfer.ts), rồi theo lời gọi sang [service](src/services/ownership.service.ts).
+Open the [ownership transfer script](src/scripts/ownership-transfer.ts) and
+follow the call into the [service](src/services/ownership.service.ts).
 
 ```mermaid
 flowchart TD
@@ -80,43 +115,55 @@ flowchart TD
     T -->|error escapes callback| B[Rollback and reject]
 ```
 
-1. Script tìm `A101`, `homeowner_b`, `admin_a`; ba truy vấn độc lập dùng `Promise.all`.
-2. Script tìm ID lần gán đang mở và truyền vào `expectedAssignmentId`.
-3. Service kiểm tra lý do; trong transaction, kiểm tra căn hộ, role admin, role người nhận, lần gán mong đợi, chủ mới và thời gian.
-4. `updateMany` kết thúc **đúng lần gán cũ**, yêu cầu `count === 1`.
-5. `create` tạo lần gán mới. Hai bản ghi dùng cùng mốc `changedAt`.
-6. Callback thành công → commit. Lỗi thoát callback → rollback. Script nhận kết quả/lỗi và đóng kết nối trong `finally`.
+1. The script looks up `A101`, `homeowner_b`, and `admin_a` using three independent queries in `Promise.all`.
+2. It finds the ID of the open assignment and passes it as `expectedAssignmentId`.
+3. The service validates the reason for the transfer. Inside the transaction it checks the apartment, the administrator and recipient roles, the expected assignment, the new owner, and the timestamp.
+4. `updateMany` closes the exact previous assignment and requires `count === 1`.
+5. `create` creates the new assignment. Both records share the same `changedAt` boundary.
+6. A successful callback commits the transaction. An error that escapes the callback rolls it back. The script receives the result or error and closes the connection in `finally`.
 
-`expectedAssignmentId` là dữ liệu người gọi đã đọc, không phải lời khẳng định đáng tin cậy: service vẫn kiểm tra lại. `actorId` trong script lấy từ tài khoản demo; khi có HTTP, nó phải đến từ danh tính đã xác thực.
+The caller supplies the `expectedAssignmentId` it previously read. The
+service verifies it again. The script takes `actorId` from the demo account.
+An HTTP implementation must obtain it from the authenticated identity.
 
-Kết nối dùng chung được tạo ở [src/db/prisma.ts](src/db/prisma.ts): đọc biến môi trường → `PrismaPg` → `PrismaClient`. Trong transaction, các truy vấn dùng `tx`.
+The shared connection is created in [src/db/prisma.ts](src/db/prisma.ts).
+It reads the environment settings and creates a `PrismaPg` adapter for
+`PrismaClient`. Queries inside a transaction use `tx`.
 
-## Luồng đọc quyền
+## Read Apartments by Current Owner
 
-[ownership-read.ts](src/scripts/ownership-read.ts) hiện chọn `homeowner_a`:
+[ownership-read.ts](src/scripts/ownership-read.ts) currently selects
+`homeowner_a`:
 
 ```text
 username → account ID → apartments with a matching current assignment → output
 ```
 
-Điều kiện `some` yêu cầu một bản ghi gán chủ đồng thời thỏa: đúng `ownerId`, `effectiveFrom <= now`, `effectiveUntil === null`. Vì thế đóng lần gán cũ sẽ làm chủ cũ mất quyền theo truy vấn này, dù bản ghi lịch sử vẫn còn.
+The `some` condition needs one ownership assignment that satisfies all three
+requirements: matching `ownerId`, `effectiveFrom <= now`, and
+`effectiveUntil === null`. Once the old assignment closes, this query no
+longer returns the apartment for the former owner, while the historical
+record remains available.
 
-## Lệnh để quay lại làm việc
+## Resume Development
 
-Chạy từ thư mục `blue-moon-api`.
+Run these commands from `blue-moon-api`.
 
 ```bash
 npx tsc --noEmit
 ```
 
-Kiểm tra kiểu, không chạy nghiệp vụ hay truy vấn database. Để chạy HTTP server:
+This checks TypeScript types without running the business logic or querying
+the database. To start the HTTP server:
 
 ```bash
 npx tsc
 node dist/server.js
 ```
 
-Dùng Postman gửi GET `http://127.0.0.1:3000/health` và GET `http://127.0.0.1:3000/abc` để kiểm tra 200/404. Dừng server bằng Ctrl+C. Nếu cần chạy script đọc dữ liệu, build trước:
+Use Postman to send GET requests to `http://127.0.0.1:3000/health` and
+`http://127.0.0.1:3000/abc` to check the 200 and 404 responses. Stop the
+server with Ctrl+C. Build before running the read-only scripts:
 
 ```bash
 npx tsc
@@ -124,29 +171,38 @@ node dist/db-check.js
 node dist/scripts/ownership-read.js
 ```
 
-Hai script trên chỉ đọc database. PostgreSQL phải đang chạy và `.env` local phải có cấu hình kết nối hợp lệ. Database phát triển đang dùng tên `blue-moon-dev`; shadow database riêng là `blue-moon-shadow`. Không ghi credential vào tài liệu.
+Both scripts read the database without modifying it. PostgreSQL must be
+running and the local `.env` must contain valid connection settings. The
+development database is `blue-moon-dev`, and the separate shadow database
+is `blue-moon-shadow`. Keep credentials out of the documentation.
 
-Nếu vừa clone và chưa có generated client, chạy `npx prisma generate` trước khi build. Lệnh này sinh code; không thay thế migration hay seed. CLI đang cài không hỗ trợ `--allow-no-models`.
+On a fresh clone without a generated client, run `npx prisma generate`
+before building. This generates code. Migrations and seeding are separate
+steps. The installed CLI does not support `--allow-no-models`.
 
-## Phân biệt các thao tác thay đổi dữ liệu
+## Commands That Affect Data
 
-| Thao tác | Tác động |
+| Command | Effect |
 | --- | --- |
-| `node dist/scripts/account-read.js` / `apartment-read.js` / `ownership-read.js` | Chỉ đọc dữ liệu |
-| `node dist/scripts/account-seed.js` / `apartment-seed.js` | Có thể ghi dữ liệu mẫu |
-| `node dist/scripts/ownership-seed.js` | Có thể tạo lần gán chủ ban đầu; báo lỗi nếu căn đã thuộc chủ khác |
-| `node dist/scripts/ownership-transfer.js` | Có thể commit chuyển `A101` sang `homeowner_b` |
-| `node dist/scripts/demo-password-setup.js` | Ghi hash cho tài khoản demo còn hash null; không ghi đè hash đã có |
-| `npx prisma migrate dev` | Thay đổi cấu trúc database theo migration |
+| `node dist/scripts/account-read.js` / `apartment-read.js` / `ownership-read.js` | Reads existing data. |
+| `node dist/scripts/account-seed.js` / `apartment-seed.js` | May write sample data. |
+| `node dist/scripts/ownership-seed.js` | May create the initial ownership assignment. Returns an error if the apartment already belongs to another owner. |
+| `node dist/scripts/ownership-transfer.js` | May commit the transfer of `A101` to `homeowner_b`. |
+| `node dist/scripts/demo-password-setup.js` | Sets hashes for demo accounts that have a null hash and preserves existing hashes. |
+| `npx prisma migrate dev` | Changes the database structure according to the migrations. |
 
-Để nhớ lại project, dùng lệnh kiểm tra kiểu và script đọc. Chạy seed không phải cách khôi phục trí nhớ hoặc tự đưa dữ liệu về trạng thái ban đầu.
+Use the type check and read scripts when getting reacquainted with the
+project. A seed script can add records and does not restore the database
+to its previous state.
 
-## Đọc code trong 15 phút
+## Read the Code in 15 Minutes
 
-1. Đọc `docs/CURRENT_STATE.md`: biết trạng thái và đúng một việc tiếp theo.
-2. Nhìn bốn model trong schema, giải thích mỗi model bằng một câu.
-3. Theo một lời gọi từ `ownership-transfer.ts` sang `transferOwnership`; ghi đầu vào, các guard, hai thao tác ghi và kết quả.
-4. Đóng code, tự kể lại luồng. Chỗ không kể được là chỗ mở lại đọc.
-5. Chạy `npx tsc --noEmit`, rồi làm một thay đổi nhỏ ở đúng điểm đang dừng.
+1. Read `docs/CURRENT_STATE.md` to understand the current status and identify the single next action.
+2. Look at the four models in the schema and describe each in one sentence.
+3. Follow one call from `ownership-transfer.ts` into `transferOwnership` and note the inputs, the guards, the two writes, and the result.
+4. Close the source and describe the workflow from memory. Reopen the code for any step you cannot explain.
+5. Run `npx tsc --noEmit` and make one small change where you left off.
 
-Cuối mỗi buổi cập nhật điểm dừng. Chỉ sửa tài liệu luồng này khi hành vi/cấu trúc thực sự thay đổi; không chép toàn bộ nội dung chat vào đây.
+Update the project status at the end of each session. Update this guide
+when the behavior or structure changes. Record project changes and next
+steps instead of copying the full conversation into the guide.
